@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>Crazy Ball</title>
+  <style>
+    body {
+      margin: 0;
+      background: #111;
+      color: white;
+      font-family: Arial, sans-serif;
+      text-align: center;
+    }
+
+    canvas {
+      display: block;
+      margin: 10px auto;
+      background: #222;
+      border: 2px solid white;
+    }
+
+    .controls {
+      margin-top: 10px;
+    }
+
+    .btn {
+      background: #444;
+      color: white;
+      border: none;
+      padding: 15px 25px;
+      margin: 5px;
+      font-size: 20px;
+      border-radius: 8px;
+    }
+
+    .btn:active {
+      background: #666;
+    }
+
+    #restartBtn {
+      display: none;
+      margin-top: 15px;
+      background: crimson;
+    }
+  </style>
+</head>
+<body>
+  <h1>Crazy Ball 🎮</h1>
+  <p>Gunakan tombol di bawah untuk bergerak</p>
+  <canvas id="gameCanvas" width="400" height="500"></canvas>
+
+  <div class="controls">
+    <button class="btn" id="leftBtn">◀</button>
+    <button class="btn" id="rightBtn">▶</button>
+  </div>
+
+  <button class="btn" id="restartBtn">🔄 Main Lagi</button>
+
+  <script>
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+
+    let player = { x: 160, y: 460, w: 80, h: 20, speed: 7 };
+    let balls = [];
+    let score = 0;
+    let highScore = localStorage.getItem("crazyBallHighScore") || 0;
+    let lives = 3;
+    let running = true;
+    let hitCounter = 0;
+
+    // Item & timer
+    let lifeItem = null; 
+    let protectionItem = null;
+    let bigBallItem = null;
+    let lastLifeSpawn = Date.now();
+    let lastProtectionSpawn = Date.now();
+    let lastBigBallSpawn = Date.now();
+
+    // Protection
+    let protection = false;
+    let protectionEndTime = 0;
+
+    // Big Ball effect
+    let bigBallActive = false;
+    let bigBallEndTime = 0;
+    const normalRadius = 10;
+    const bigRadius = 18;
+
+    let moveLeft = false;
+    let moveRight = false;
+
+    const restartBtn = document.getElementById("restartBtn");
+    document.getElementById("leftBtn").addEventListener("touchstart", () => moveLeft = true);
+    document.getElementById("leftBtn").addEventListener("touchend", () => moveLeft = false);
+
+    document.getElementById("rightBtn").addEventListener("touchstart", () => moveRight = true);
+    document.getElementById("rightBtn").addEventListener("touchend", () => moveRight = false);
+
+    restartBtn.addEventListener("click", () => {
+      score = 0;
+      lives = 3;
+      hitCounter = 0;
+      balls = [];
+      addBall();
+      running = true;
+      lifeItem = null;
+      protectionItem = null;
+      bigBallItem = null;
+      protection = false;
+      bigBallActive = false;
+      protectionEndTime = 0;
+      bigBallEndTime = 0;
+      lastLifeSpawn = Date.now();
+      lastProtectionSpawn = Date.now();
+      lastBigBallSpawn = Date.now();
+      restartBtn.style.display = "none";
+      loop();
+    });
+
+    function addBall() {
+      balls.push({
+        x: canvas.width / 2,
+        y: canvas.height / 2,
+        r: normalRadius,
+        dx: (Math.random() > 0.5 ? 3 : -3),
+        dy: 3
+      });
+    }
+
+    function spawnLife() {
+      if (!lifeItem && Date.now() - lastLifeSpawn > 10000) {
+        if (Math.random() < 0.3) {
+          lifeItem = {
+            x: Math.random() * (canvas.width - 20) + 10,
+            y: Math.random() * (canvas.height / 2) + 30,
+            r: 12,
+            spawnTime: Date.now()
+          };
+          lastLifeSpawn = Date.now();
+        }
+      }
+    }
+
+    function spawnProtection() {
+      if (!protectionItem && Date.now() - lastProtectionSpawn > 30000) {
+        if (Math.random() < 0.5) {
+          protectionItem = {
+            x: Math.random() * (canvas.width - 20) + 10,
+            y: Math.random() * (canvas.height / 2) + 30,
+            r: 12,
+            spawnTime: Date.now()
+          };
+          lastProtectionSpawn = Date.now();
+        }
+      }
+    }
+
+    function spawnBigBall() {
+      if (!bigBallItem && Date.now() - lastBigBallSpawn > 60000) { // 1 menit cooldown
+        if (Math.random() < 0.4) {
+          bigBallItem = {
+            x: Math.random() * (canvas.width - 20) + 10,
+            y: Math.random() * (canvas.height / 2) + 30,
+            r: 12,
+            spawnTime: Date.now()
+          };
+          lastBigBallSpawn = Date.now();
+        }
+      }
+    }
+
+    function update() {
+      if (!running) return;
+
+      if (moveLeft && player.x > 0) player.x -= player.speed;
+      if (moveRight && player.x < canvas.width - player.w) player.x += player.speed;
+
+      // cek proteksi habis
+      if (protection && Date.now() > protectionEndTime) {
+        protection = false;
+      }
+
+      // cek big ball habis
+      if (bigBallActive && Date.now() > bigBallEndTime) {
+        bigBallActive = false;
+        balls.forEach(ball => ball.r = normalRadius);
+      }
+
+      balls.forEach((ball, index) => {
+        ball.x += ball.dx;
+        ball.y += ball.dy;
+
+        if (ball.x - ball.r < 0 || ball.x + ball.r > canvas.width) ball.dx *= -1;
+        if (ball.y - ball.r < 0) ball.dy *= -1;
+
+        if (
+          ball.y + ball.r > player.y &&
+          ball.x > player.x &&
+          ball.x < player.x + player.w &&
+          ball.dy > 0
+        ) {
+          ball.dy *= -1;
+          score++;
+          hitCounter++;
+          if (hitCounter % 3 === 0) addBall();
+        }
+
+        if (ball.y - ball.r > canvas.height) {
+          if (!protection) {
+            lives--;
+          }
+          balls.splice(index, 1);
+          if (lives <= 0) {
+            running = false;
+            if (score > highScore) {
+              highScore = score;
+              localStorage.setItem("crazyBallHighScore", highScore);
+            }
+            restartBtn.style.display = "inline-block";
+          }
+        }
+
+        // ambil nyawa
+        if (lifeItem) {
+          let dx = ball.x - lifeItem.x;
+          let dy = ball.y - lifeItem.y;
+          let distance = Math.sqrt(dx * dx + dy * dy);
+          if (distance < ball.r + lifeItem.r) {
+            lives++;
+            lifeItem = null;
+          }
+        }
+
+        // ambil protection
+        if (protectionItem) {
+          let dx = ball.x - protectionItem.x;
+          let dy = ball.y - protectionItem.y;
+          let distance = Math.sqrt(dx * dx + dy * dy);
+          if (distance < ball.r + protectionItem.r) {
+            protection = true;
+            protectionEndTime = Date.now() + 15000; 
+            protectionItem = null;
+          }
+        }
+
+        // ambil big ball
+        if (bigBallItem) {
+          let dx = ball.x - bigBallItem.x;
+          let dy = ball.y - bigBallItem.y;
+          let distance = Math.sqrt(dx * dx + dy * dy);
+          if (distance < ball.r + bigBallItem.r) {
+            bigBallActive = true;
+            bigBallEndTime = Date.now() + 15000; 
+            balls.forEach(b => b.r = bigRadius);
+            bigBallItem = null;
+          }
+        }
+      });
+
+      // hapus item yang sudah 10 detik tidak diambil
+      if (lifeItem && Date.now() - lifeItem.spawnTime > 10000) lifeItem = null;
+      if (protectionItem && Date.now() - protectionItem.spawnTime > 10000) protectionItem = null;
+      if (bigBallItem && Date.now() - bigBallItem.spawnTime > 10000) bigBallItem = null;
+
+      if (balls.length === 0 && lives > 0) addBall();
+
+      spawnLife();
+      spawnProtection();
+      spawnBigBall();
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      ctx.fillStyle = "lime";
+      ctx.fillRect(player.x, player.y, player.w, player.h);
+
+      balls.forEach(ball => {
+        ctx.beginPath();
+        ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2);
+        ctx.fillStyle = "red";
+        ctx.fill();
+        ctx.closePath();
+      });
+
+      // item nyawa ❤️
+      if (lifeItem) {
+        ctx.beginPath();
+        ctx.arc(lifeItem.x, lifeItem.y, lifeItem.r, 0, Math.PI * 2);
+        ctx.fillStyle = "pink";
+        ctx.fill();
+        ctx.closePath();
+        ctx.fillStyle = "white";
+        ctx.font = "12px Arial";
+        ctx.fillText("❤️", lifeItem.x - 6, lifeItem.y + 4);
+      }
+
+      // item protection 🛡️
+      if (protectionItem) {
+        ctx.beginPath();
+        ctx.arc(protectionItem.x, protectionItem.y, protectionItem.r, 0, Math.PI * 2);
+        ctx.fillStyle = "cyan";
+        ctx.fill();
+        ctx.closePath();
+        ctx.fillStyle = "black";
+        ctx.font = "12px Arial";
+        ctx.fillText("🛡️", protectionItem.x - 6, protectionItem.y + 4);
+      }
+
+      // item big ball 🔵
+      if (bigBallItem) {
+        ctx.beginPath();
+        ctx.arc(bigBallItem.x, bigBallItem.y, bigBallItem.r, 0, Math.PI * 2);
+        ctx.fillStyle = "blue";
+        ctx.fill();
+        ctx.closePath();
+        ctx.fillStyle = "white";
+        ctx.font = "12px Arial";
+        ctx.fillText("🔵", bigBallItem.x - 6, bigBallItem.y + 4);
+      }
+
+      ctx.fillStyle = "white";
+      ctx.font = "16px Arial";
+      ctx.fillText("Score: " + score, 10, 20);
+      ctx.fillText("Lives: " + lives, 160, 20);
+      ctx.fillText("High Score: " + highScore, 280, 20);
+
+      if (protection) {
+        let remaining = Math.max(0, Math.floor((protectionEndTime - Date.now()) / 1000));
+        ctx.fillStyle = "cyan";
+        ctx.font = "16px Arial";
+        ctx.fillText("PROTECTION: " + remaining + "s", 120, 40);
+      }
+
+      if (bigBallActive) {
+        let remaining = Math.max(0, Math.floor((bigBallEndTime - Date.now()) / 1000));
+        ctx.fillStyle = "blue";
+        ctx.font = "16px Arial";
+        ctx.fillText("BIG BALL: " + remaining + "s", 140, 60);
+      }
+
+      if (!running) {
+        ctx.fillStyle = "yellow";
+        ctx.font = "24px Arial";
+        ctx.fillText("GAME OVER!", 130, 250);
+      }
+    }
+
+    function loop() {
+      if (!running) {
+        draw();
+        return;
+      }
+      update();
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    addBall();
+    loop();
+  </script>
+</body>
+</html>
